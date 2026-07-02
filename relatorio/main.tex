@@ -1,0 +1,265 @@
+\documentclass[a4paper,oneside,12pt]{article}
+\usepackage[top=3cm,left=3cm,right=2cm,bottom=2cm]{geometry}
+\linespread{1.3}
+\setlength{\parindent}{1.25cm}
+\usepackage{indentfirst}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath}
+\usepackage{amsthm}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{color}
+\usepackage{multicol}
+\usepackage[normalem]{ulem}
+\usepackage{wrapfig}
+\usepackage{caption}
+\usepackage{fancybox}
+\usepackage[pdfstartview=FitH]{hyperref}
+\usepackage{subfigure}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tocloft}
+
+\renewcommand{\cftsecfont}{\bfseries}
+\renewcommand{\cftsecpagefont}{\bfseries}
+\bibliographystyle{plain}
+
+\graphicspath{{figuras/}}
+
+\renewcommand{\thesection}{\arabic{section}}
+
+\setcounter{tocdepth}{2}
+
+\begin{document}
+
+%---------- CAPA -------------
+
+\pagestyle{empty}
+\begin{center}
+
+\includegraphics[height=2.5cm]{UFBA.jpg}
+\hspace{2cm}
+\includegraphics[height=2.5cm]{dccufba.jpg}
+\vspace*{2.5cm}
+
+\end{center}
+
+\begin{center}
+\sc{\large{Universidade Federal da Bahia}} \\
+\sc{\large{Instituto de Computa\c{c}\~ao}} \\
+\sc{\large{Bacharelado em Ci\^encia da Computa\c{c}\~ao}} \\
+
+\vspace{2cm}
+\sc{\Large{Banco de Dados -- IC0004}}
+
+\vspace{2cm}
+\sc{\Large{Avalia\c{c}\~ao Experimental do Hash Linear}}
+
+\vspace{2cm}
+
+\sc{\Large{\'Icaro I\^ene da Silva Dias -- 223216084}}\\
+
+\vspace{2cm}
+\sc{\large{Salvador -- BA}}\\
+\sc{\large{2026.1}}
+
+\end{center}
+
+\newpage
+
+\pagestyle{empty}
+\tableofcontents
+\newpage
+
+
+%------------- Conteudo ----------------
+
+\section{Introdu\c{c}\~ao}
+\pagestyle{plain}
+\setcounter{page}{3}
+
+Sistemas Gerenciadores de Bancos de Dados (SGBDs) lidam com volumes de dados que crescem de forma imprevis\'ivel ao longo do tempo. Tabelas de espalhamento est\'aticas, onde o n\'umero de buckets \'e fixado na cria\c{c}\~ao, exigem re-espalhamento global quando a tabela atinge sua capacidade. Essa opera\c{c}\~ao requer a releitura e reinser\c{c}\~ao de todos os registros, com custo proporcional ao tamanho do arquivo~\cite{tharp1988}.
+
+Para contornar esse problema, Litwin~\cite{litwin1980} prop\^os o Hash Linear, um m\'etodo de espalhamento din\^amico que permite a expans\~ao gradual da tabela, uma p\'agina por vez, sem necessidade de reorganiza\c{c}\~ao total. Outros m\'etodos din\^amicos, como o Extendible Hashing~\cite{fagin1979}, tamb\'em evitam o re-espalhamento global, mas utilizam um diret\'orio que dobra de tamanho a cada expans\~ao. O Hash Linear dispensa esse diret\'orio: utiliza uma fam\'ilia de fun\c{c}\~oes de hash $h_i(k) = k \bmod (N \cdot 2^i)$ e um ponteiro de expans\~ao que percorre os buckets em ordem linear.
+
+O objetivo deste trabalho \'e implementar a estrutura de Hash Linear e avaliar experimentalmente o impacto de dois par\^ametros no desempenho: o tamanho da p\'agina $P$ e o limite do fator de carga $\alpha^{max}$.
+
+\section{Fundamenta\c{c}\~ao}
+
+\subsection{Estrutura de P\'aginas}
+
+A tabela \'e organizada em p\'aginas (buckets), cada uma com capacidade fixa de $P$ registros. Quando uma p\'agina prim\'aria atinge sua capacidade, uma p\'agina de overflow \'e alocada e encadeada \`a prim\'aria, formando uma lista ligada.
+
+\subsection{Fun\c{c}\~oes de Hash}
+
+O Hash Linear emprega uma fam\'ilia de fun\c{c}\~oes~\cite{lima2026}:
+\begin{equation}
+h_i(k) = k \bmod (N \cdot 2^i)
+\end{equation}
+onde $N$ \'e o n\'umero inicial de buckets e $i$ \'e o n\'ivel (rodada) atual. A cada instante, duas fun\c{c}\~oes s\~ao usadas: $h_i$ e $h_{i+1}$. Se o \'indice calculado por $h_i$ for menor que o ponteiro de expans\~ao $p$, o bucket j\'a foi dividido e $h_{i+1}$ \'e aplicada para encontrar o endere\c{c}o correto.
+
+\subsection{Expans\~ao e Fator de Carga}
+
+O fator de carga global \'e definido como:
+\begin{equation}
+\alpha = \frac{\text{Total de Registros}}{\text{Total de P\'aginas Alocadas} \times P}
+\end{equation}
+
+Sempre que $\alpha > \alpha^{max}$, o bucket apontado por $p$ \'e dividido: seus registros s\~ao redistribu\'idos entre o bucket original e um novo bucket adicionado ao final da tabela, usando $h_{i+1}$. O ponteiro $p$ avan\c{c}a linearmente. Quando todos os buckets de uma rodada s\~ao divididos ($p = N \cdot 2^i$), o ponteiro retorna a zero e o n\'ivel incrementa.
+
+\section{Metodologia}
+
+\subsection{Implementa\c{c}\~ao}
+
+A estrutura foi implementada em Python 3.9, simulando blocos de disco em mem\'oria principal. Cada p\'agina \'e representada por um objeto com lista de registros e ponteiro para overflow. Os registros s\~ao tuplas (chave, payload). O n\'umero inicial de buckets \'e $N = 2$.
+
+\subsection{Par\^ametros Experimentais}
+
+\begin{itemize}
+    \item Tamanho da p\'agina: $P \in \{10, 50, 100\}$
+    \item Limite do fator de carga: $\alpha^{max} \in \{0.60, 0.75, 0.90\}$
+    \item 100.000 registros inseridos com chaves aleat\'orias \'unicas (seed fixa = 2026)
+    \item 5.000 buscas com sucesso (chaves existentes) e 5.000 sem sucesso (chaves inexistentes)
+\end{itemize}
+
+\subsection{M\'etricas Coletadas}
+
+\begin{itemize}
+    \item M\'edia de p\'aginas acessadas por busca (sucesso e falha)
+    \item Fator de utiliza\c{c}\~ao de espa\c{c}o ao final das inser\c{c}\~oes
+    \item Percentual de p\'aginas de overflow em rela\c{c}\~ao ao total
+\end{itemize}
+
+\newpage
+\section{Resultados}
+
+\subsection{Tabela Geral}
+
+A Tabela~\ref{tab:resultados} apresenta os resultados consolidados das nove configura\c{c}\~oes, incluindo o custo m\'edio de I/O por inser\c{c}\~ao.
+
+\begin{table}[H]
+\centering
+\caption{Resultados experimentais para as nove combina\c{c}\~oes de $(P, \alpha^{max})$.}
+\label{tab:resultados}
+\small
+\begin{tabular}{@{}rrrrrrrrrr@{}}
+\toprule
+$P$ & $\alpha^{max}$ & Prim. & Overfl. & Total & Util. & \%Overfl. & Ins.I/O & Busca OK & Busca Falha \\
+\midrule
+10  & 0.60 & 15245 & 1422  & 16667 & 0.600 & 8.53\%  & 2.78 & 1.04 & 1.13 \\
+10  & 0.75 & 7222  & 6112  & 13334 & 0.750 & 45.84\% & 3.57 & 1.36 & 1.98 \\
+10  & 0.90 & 2496  & 8616  & 11112 & 0.900 & 77.54\% & 7.78 & 2.75 & 4.80 \\
+\midrule
+50  & 0.60 & 2828  & 506   & 3334  & 0.600 & 15.18\% & 2.44 & 1.03 & 1.25 \\
+50  & 0.75 & 2092  & 786   & 2878  & 0.695 & 27.31\% & 3.11 & 1.04 & 1.38 \\
+50  & 0.90 & 515   & 1719  & 2234  & 0.895 & 76.95\% & 7.71 & 2.49 & 4.36 \\
+\midrule
+100 & 0.60 & 1464  & 220   & 1684  & 0.594 & 13.06\% & 2.47 & 1.02 & 1.21 \\
+100 & 0.75 & 1108  & 359   & 1467  & 0.682 & 24.47\% & 3.02 & 1.03 & 1.36 \\
+100 & 0.90 & 338   & 807   & 1145  & 0.873 & 70.48\% & 6.30 & 2.18 & 3.73 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Custo de Busca}
+
+As Figuras~\ref{fig:busca_sucesso} e~\ref{fig:busca_falha} exibem o custo m\'edio de busca em termos de p\'aginas acessadas.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{busca_sucesso.png}
+\caption{Custo m\'edio de busca com sucesso por configura\c{c}\~ao.}
+\label{fig:busca_sucesso}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{busca_falha.png}
+\caption{Custo m\'edio de busca sem sucesso por configura\c{c}\~ao.}
+\label{fig:busca_falha}
+\end{figure}
+
+Com $\alpha^{max} = 0.60$ e $\alpha^{max} = 0.75$, a m\'edia de acessos por busca ficou pr\'oxima de 1, indicando que a maioria dos registros reside em p\'aginas prim\'arias, sem necessidade de percorrer cadeias de overflow. Com $\alpha^{max} = 0.90$, o custo salta para 2 a 5 acessos.
+
+A diferen\c{c}a entre buscas com e sem sucesso se explica pela mec\^anica da cadeia: uma busca com sucesso pode encerrar ao encontrar a chave em qualquer ponto da cadeia de overflow; j\'a uma busca sem sucesso precisa percorrer \textbf{toda} a cadeia at\'e o fim antes de concluir que a chave n\~ao existe. Isso explica por que a busca sem sucesso com $P=10, \alpha^{max}=0.90$ atinge 4.80 acessos, contra 2.75 da busca com sucesso na mesma configura\c{c}\~ao.
+
+P\'aginas maiores ($P=100$) atenuam o efeito por acomodarem mais registros antes de gerar overflow, reduzindo o comprimento m\'edio das cadeias.
+
+\subsection{Custo de Inser\c{c}\~ao}
+
+A coluna Ins.I/O na Tabela~\ref{tab:resultados} apresenta o custo m\'edio de p\'aginas acessadas por inser\c{c}\~ao, incluindo os acessos gerados durante opera\c{c}\~oes de split. Com $\alpha^{max} = 0.60$, o custo por inser\c{c}\~ao fica em torno de 2.5 acessos; com $\alpha^{max} = 0.90$, sobe para 6 a 8 acessos.
+
+Esse aumento ocorre porque, com $\alpha^{max}$ alto, o sistema acumula mais overflow antes de disparar um split. Quando o split finalmente ocorre, ele precisa coletar e redistribuir registros de toda a cadeia (prim\'aria + overflows), gerando muitos acessos de uma s\'o vez. Al\'em disso, cada inser\c{c}\~ao normal tamb\'em custa mais, pois pode precisar percorrer uma cadeia longa de overflow at\'e encontrar espa\c{c}o.
+
+\subsection{Utiliza\c{c}\~ao de Espa\c{c}o}
+
+A Figura~\ref{fig:utilizacao} mostra o fator de utiliza\c{c}\~ao final.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{fator_utilizacao.png}
+\caption{Fator de utiliza\c{c}\~ao de espa\c{c}o ao final das inser\c{c}\~oes.}
+\label{fig:utilizacao}
+\end{figure}
+
+O fator de utiliza\c{c}\~ao se mant\'em pr\'oximo de $\alpha^{max}$ quando $P$ \'e pequeno ($P=10$), pois cada split libera apenas 10 posi\c{c}\~oes, realizando um ajuste fino da capacidade. Com $P$ maior, cada split adiciona uma p\'agina de 50 ou 100 posi\c{c}\~oes de uma s\'o vez, o que derruba o fator de carga bem abaixo do limiar. Isso explica por que $P=100, \alpha^{max}=0.75$ atinge utiliza\c{c}\~ao de apenas 68.2\%: um \'unico split libera 100 posi\c{c}\~oes, e o sistema s\'o dispara novo split quando essas 100 posi\c{c}\~oes forem substancialmente preenchidas.
+
+\subsection{Overflow}
+
+A Figura~\ref{fig:overflow} apresenta o percentual de p\'aginas de overflow.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{percentual_overflow.png}
+\caption{Percentual de p\'aginas de overflow em rela\c{c}\~ao ao total.}
+\label{fig:overflow}
+\end{figure}
+
+A rela\c{c}\~ao \'e direta: valores altos de $\alpha^{max}$ adiam os splits, for\c{c}ando a cria\c{c}\~ao de mais p\'aginas de overflow. Com $\alpha^{max} = 0.90$, entre 70\% e 78\% de todas as p\'aginas alocadas s\~ao de overflow. Isso ocorre porque, ao manter o fator de carga pr\'oximo de 0.90, quase todas as p\'aginas prim\'arias est\~ao cheias; qualquer novo registro que colida com um bucket cheio gera overflow obrigatoriamente.
+
+O contraste com $\alpha^{max} = 0.60$ \'e expressivo: menos de 16\% de overflow em todos os valores de $P$, porque os splits frequentes redistribuem os registros antes que as cadeias cres\c{c}am.
+
+\subsection{Evolu\c{c}\~ao Temporal do Overflow}
+
+A Figura~\ref{fig:evolucao} apresenta como o percentual de overflow evolui ao longo das inser\c{c}\~oes, com snapshots a cada 10.000 registros.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{evolucao_overflow.png}
+\caption{Evolu\c{c}\~ao do percentual de overflow ao longo das inser\c{c}\~oes, por configura\c{c}\~ao.}
+\label{fig:evolucao}
+\end{figure}
+
+Para $\alpha^{max} = 0.90$, o overflow estabiliza acima de 70\% desde o in\'icio e permanece constante: o sistema raramente dispara splits, ent\~ao o padr\~ao \'e est\'avel. Para $\alpha^{max} = 0.60$ com $P=10$, o overflow oscila entre 8\% e 16\%, refletindo o ciclo natural do Hash Linear: ap\'os uma rodada de splits, as p\'aginas ficam vazias; conforme as inser\c{c}\~oes avan\c{c}am, o overflow sobe at\'e provocar novos splits.
+
+Com $P=50$ e $P=100$, a curva de $\alpha^{max} = 0.75$ apresenta oscila\c{c}\~oes significativas (chegando a picos de 45\%), pois cada split individual tem grande impacto na estrutura. Esse comportamento \textit{serrilhado} \'e caracter\'istico de p\'aginas grandes com limiar moderado.
+
+\subsection{Discuss\~ao}
+
+Os resultados evidenciam o trade-off central do Hash Linear:
+
+\begin{itemize}
+    \item \textbf{$\alpha^{max}$ baixo (0.60):} splits frequentes mant\^em a tabela espalhada e o custo de busca pr\'oximo de 1 acesso. O pre\c{c}o \'e maior consumo de espa\c{c}o (utiliza\c{c}\~ao em torno de 60\%) e um custo de I/O nos splits distribu\'ido ao longo do tempo.
+    \item \textbf{$\alpha^{max}$ alto (0.90):} a tabela cresce lentamente, economizando p\'aginas prim\'arias. No entanto, o overflow acumula e as buscas custam at\'e 5 acessos em m\'edia. O custo de inser\c{c}\~ao tamb\'em \'e alto (6 a 8 acessos/inser\c{c}\~ao) por conta das cadeias longas. Para aplica\c{c}\~oes com leitura intensiva, esse custo \'e proibitivo.
+    \item \textbf{Tamanho da p\'agina $P$:} p\'aginas maiores reduzem o n\'umero total de objetos alocados e atenuam o custo de busca com sucesso. Por\'em, a granularidade grossa dos splits com $P$ grande causa oscila\c{c}\~oes no fator de utiliza\c{c}\~ao e no percentual de overflow, como mostrado na Figura~\ref{fig:evolucao}.
+\end{itemize}
+
+A configura\c{c}\~ao $P=50, \alpha^{max}=0.75$ apresenta o melhor equil\'ibrio para a carga testada: custo de busca pr\'oximo de 1.04 acessos (sucesso), utiliza\c{c}\~ao de 69.5\% e custo de inser\c{c}\~ao moderado (3.11 acessos).
+
+\section{Conclus\~ao}
+
+O Hash Linear demonstra ser eficaz para cen\'arios de crescimento din\^amico, eliminando a necessidade de re-espalhamento global. A escolha dos par\^ametros $P$ e $\alpha^{max}$ impacta diretamente o perfil de desempenho: aplica\c{c}\~oes que priorizam baixa lat\^encia de busca devem adotar $\alpha^{max} \leq 0.75$; aplica\c{c}\~oes com restri\c{c}\~ao de espa\c{c}o podem tolerar valores mais altos, aceitando o custo adicional de I/O.
+
+A an\'alise temporal revelou que o comportamento do overflow n\~ao \'e monotonicamente crescente: ele oscila conforme o ciclo de splits avan\c{c}a, e essa oscila\c{c}\~ao \'e mais pronunciada com p\'aginas grandes. Esse resultado refor\c{c}a a import\^ancia de avaliar a estrutura sob carga real, e n\~ao apenas pelo estado final.
+
+\section*{Declara\c{c}\~ao de Uso de Ferramentas de IA}
+
+Durante a elabora\c{c}\~ao deste trabalho, utilizei o ChatGPT como aux\'ilio em alguns momentos. Primeiro, para esclarecer d\'uvidas sobre o funcionamento do Hash Linear, em particular a din\^amica de avan\c{c}o do ponteiro de expans\~ao entre rodadas e a rela\c{c}\~ao entre as fun\c{c}\~oes $h_i$ e $h_{i+1}$ durante o \textit{split}. Al\'em disso, a intelig\^encia artificial serviu como apoio na l\'ogica e estrutura\c{c}\~ao do c\'odigo. Por fim, tamb\'em utilizei a ferramenta para ajudar na formata\c{c}\~ao do relat\'orio em \LaTeX{}, como na configura\c{c}\~ao da capa, no alinhamento de tabelas e na inser\c{c}\~ao de figuras.
+
+\newpage
+\addcontentsline{toc}{section}{Refer\^encias Bibliogr\'aficas}
+\bibliography{refs}
+
+\end{document}
